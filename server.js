@@ -85,23 +85,95 @@ io.on("connection", socket => {
   });
 
   socket.on("joinRoom", ({ code, name }, cb) => {
-    code = String(code || "").trim().toUpperCase();
-    const room = rooms.get(code);
-    const playerName = cleanName(name);
-    if (!room) return cb && cb({ error: "Комната не найдена. Проверьте код или QR-код." });
-    if (!playerName) return cb && cb({ error: "Введите имя." });
-    if (room.phase !== "lobby") return cb && cb({ error: "Игра уже началась. Попросите ведущего создать новую комнату." });
-    if (room.players.size >= 7) return cb && cb({ error: "В комнате уже максимальное количество игроков (7)." });
-    const duplicate = [...room.players.values()].some(p => p.name.toLowerCase() === playerName.toLowerCase());
-    if (duplicate) return cb && cb({ error: "Такое имя уже занято. Выберите другое." });
-    const player = { id: socket.id, name: playerName, score: 0, connected: true };
-    room.players.set(player.id, player);
-    socket.join(code);
-    socket.data.roomCode = code;
-    socket.data.playerId = player.id;
-    cb && cb({ ok: true, playerId: player.id });
-    emitState(room);
+  socket.on("joinRoom", ({ code, name, resumeToken }, cb) => {
+  code = String(code || "").trim().toUpperCase();
+  const room = rooms.get(code);
+  const playerName = cleanName(name);
+
+  if (!room) return cb && cb({ error: "Комната не найдена. Проверьте код или QR-код." });
+  if (!playerName) return cb && cb({ error: "Введите имя." });
+
+  // Возвращение ранее подключённого игрока
+  if (resumeToken) {
+    const existing = [...room.players.values()].find(
+      p => p.resumeToken === resumeToken
+    );
+
+    if (existing) {
+      const oldId = existing.id;
+
+      if (oldId !== socket.id) {
+        room.players.delete(oldId);
+        existing.id = socket.id;
+        room.players.set(socket.id, existing);
+
+        if (room.answers.has(oldId)) {
+          const oldAnswer = room.answers.get(oldId);
+          room.answers.delete(oldId);
+          room.answers.set(socket.id, oldAnswer);
+        }
+      }
+
+      existing.connected = true;
+      socket.join(code);
+      socket.data.roomCode = code;
+      socket.data.playerId = socket.id;
+
+      cb && cb({
+        ok: true,
+        playerId: socket.id,
+        resumeToken: existing.resumeToken,
+        resumed: true
+      });
+
+      emitState(room);
+      return;
+    }
+  }
+
+  // Новые игроки могут войти только до начала игры
+  if (room.phase !== "lobby") {
+    return cb && cb({
+      error: "Игра уже началась. Попросите ведущего создать новую комнату."
+    });
+  }
+
+  if (room.players.size >= 7) {
+    return cb && cb({ error: "В комнате уже максимальное количество игроков (7)." });
+  }
+
+  const duplicate = [...room.players.values()].some(
+    p => p.name.toLowerCase() === playerName.toLowerCase()
+  );
+
+  if (duplicate) {
+    return cb && cb({ error: "Такое имя уже занято. Выберите другое." });
+  }
+
+  const token = crypto.randomBytes(24).toString("hex");
+
+  const player = {
+    id: socket.id,
+    name: playerName,
+    score: 0,
+    connected: true,
+    resumeToken: token
+  };
+
+  room.players.set(player.id, player);
+  socket.join(code);
+  socket.data.roomCode = code;
+  socket.data.playerId = player.id;
+
+  cb && cb({
+    ok: true,
+    playerId: player.id,
+    resumeToken: token,
+    resumed: false
   });
+
+  emitState(room);
+});
 
   socket.on("getPlayerState", (_, cb) => {
     const room = rooms.get(socket.data.roomCode);
