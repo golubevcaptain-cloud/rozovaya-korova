@@ -84,7 +84,6 @@ io.on("connection", socket => {
     cb && cb({ code, joinUrl, qr, state: publicState(room) });
   });
 
-  socket.on("joinRoom", ({ code, name }, cb) => {
   socket.on("joinRoom", ({ code, name, resumeToken }, cb) => {
   code = String(code || "").trim().toUpperCase();
   const room = rooms.get(code);
