@@ -195,9 +195,9 @@ io.on("connection", socket => {
     const room = getRoom(socket, value && value.code || socket.data.hostCode);
     if (!room) return cb && cb({ error: "Комната ведущего не найдена. Обновите страницу и создайте комнату заново." });
 
-    if (action === "setDuration" && room.phase === "lobby") {
-      room.duration = Number(value) === 15 ? 15 : 10;
-    } else if (action === "startRound" && (room.phase === "lobby" || room.phase === "reveal")) {
+if (action === "setDuration" && room.phase === "lobby") {
+  room.duration = Number(value) === 20 ? 20 : 15;
+} else if (action === "startRound" && (room.phase === "lobby" || room.phase === "reveal")) {
       if (room.questionIndex >= QUESTIONS.length) return cb && cb({ error: "Вопросы закончились." });
       room.answers.clear();
       room.phase = "question";
